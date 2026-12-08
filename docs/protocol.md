@@ -105,9 +105,31 @@ Accepted for a text messenger with ~10 users; a sparse PQ ratchet (D2) would rem
 Skipped keys: `MAX_SKIP = 1000`, expire after 14 days.
 
 ## 5. Message format
-`version(1) | header | ciphertext`
-Header: `dh_pub(32) | ek(1184) | [ct(1088)] | pn | n` (`ek` and `ct` identical for the whole chain, §4).
-Plaintext padded to multiples of 256 B. AEAD associated data = `AD || header`.
+All integers are unsigned big-endian. All fields have a fixed size except the final AEAD
+ciphertext, so the parser never reads a length from the attacker.
+```
+message      = version(1) = 0x01 | type(1) | body
+type 0x01    PREKEY  : body = prekey_hdr | ratchet_hdr_noct | aead_ct
+type 0x02    NORMAL  : body = ratchet_hdr | aead_ct
+
+prekey_hdr       = enc(IK_sig_A.ed25519)(33) | enc(IK_sig_A.mldsa65)(1953) | enc(IK_dh_A)(33)
+                 | spk_id(4) | pqspk_id(4) | enc(EK_A)(33) | ct_pq(1088)
+ratchet_hdr_noct = enc(dh_pub)(33) | enc(ek)(1185) | pn(4) | n(4)
+ratchet_hdr      = enc(dh_pub)(33) | enc(ek)(1185) | ct(1088) | pn(4) | n(4)
+aead_ct          = XChaCha20-Poly1305 output, everything up to the end (>= 256 + 16 bytes)
+```
+- PREKEY is sent by the initiator until it receives a first reply; it is the only type without
+  `ct` (§4, no KEM downgrade). Bob's identity is not repeated: it is fixed by the session.
+- **AEAD associated data** = `TH || all message bytes before aead_ct` (version and type
+  included), so any change of version, type or header makes decryption fail.
+- **Padding**: ISO/IEC 7816-4 (append `0x80`, then `0x00` up to a multiple of 256 B) before
+  encryption. Hides the exact length, not the order of magnitude.
+- **Parser rules**: reject unknown version or type, wrong key type bytes (§2), a message
+  shorter than its fixed part, `aead_ct` shorter than 272 B or with `(len - 16) % 256 != 0`,
+  and any message larger than 64 KiB. Parsing never touches secret state; it is the fuzzing
+  target.
+- Replay: a PREKEY message whose `EK_A` was already seen for that `(spk_id, pqspk_id)` is
+  rejected (§3); NORMAL replays fail because the message key was erased after first use.
 
 ## 6. Relay server
 - Stores sealed envelopes per recipient device ID; delivered over WebSocket + TLS 1.3; deleted after ack; TTL 30 days.
