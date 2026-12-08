@@ -5,7 +5,7 @@ module cite la section de la spec qu'il implémente.
 
 | Module | Spec | Tests exigés | État |
 |---|---|---|---|
-| `encoding` (types de clés, `enc()`) | §2 | aller-retour, rejet type/longueur | à faire |
+| `encoding` (types de clés, `enc()`) | §2 | aller-retour, rejet type/longueur | fait |
 | `wire` (format des messages, parseur) | §5 | octets connus, aller-retour, chaque règle de rejet, propriétés (pas de panique, encodage canonique), fuzzing | à faire |
 | `padding` (ISO/IEC 7816-4) | §5 | aller-retour toutes tailles, rejets | à faire |
 | `kdf` (HKDF/HMAC, `KDF_RK`, `KDF_CK`, clé de message) | §1 | vecteurs RFC 4231, conformité HKDF = RFC 5869, séparation des labels | à faire |

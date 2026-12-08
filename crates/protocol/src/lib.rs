@@ -2,3 +2,8 @@
 //!
 //! Pure computation: no I/O, no logging. Each module cites the spec section it implements.
 #![forbid(unsafe_code)]
+
+pub mod encoding;
+pub mod error;
+
+pub use error::Error;
