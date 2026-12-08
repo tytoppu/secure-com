@@ -20,8 +20,23 @@ Rule: no custom primitives. We only design and implement the *protocol* on top o
 | DH | X25519 |
 | Signatures | Ed25519 + ML-DSA-65 (FIPS 204), both must verify |
 | AEAD | XChaCha20-Poly1305 (key + nonce derived from the message key via HKDF) |
-| KDF | HKDF-SHA-512 |
+| KDF | HKDF-SHA-512 (RFC 5869), HMAC-SHA-512 for the chain KDF |
+| Hash | SHA-512 |
 | Password KDF | Argon2id |
+
+### Key derivations (normative)
+Labels are ASCII without terminator. Every `info` is `label || fixed-size hash`, so it cannot be
+ambiguous. `Z(n)` = n zero bytes.
+| Name | Definition | Output |
+|---|---|---|
+| Handshake | `HKDF(salt = Z(64), ikm = 0xFF*32 \|\| DH1 \|\| DH2 \|\| DH3 \|\| ss_pq, info = "secure-com/x3dh/v1" \|\| TH, L = 32)` | `SK` = first `RK` |
+| `KDF_RK(RK, ikm, HH)` | `HKDF(salt = RK, ikm, info = "secure-com/rk/v1" \|\| HH, L = 64)` | new `RK` (32) \|\| `CK` (32) |
+| `KDF_CK(CK)` | `MK = HMAC-SHA-512(CK, 0x01)[0..32]`, `CK' = HMAC-SHA-512(CK, 0x02)[0..32]` | `MK`, `CK'` |
+| Message key | `HKDF(salt = Z(64), ikm = MK, info = "secure-com/msg/v1", L = 56)` | key (32) \|\| nonce (24) |
+
+- `ss` absent (§4 step 3) = `Z(32)`, so `ikm` always has length 64 and the formula never changes
+  when the KEM is plugged in.
+- Each `MK` encrypts exactly one message, so a nonce derived from it is never reused.
 
 ## 2. Keys (per device)
 - `IK_sig`: Ed25519 + ML-DSA-65 identity signing keys
@@ -48,7 +63,7 @@ DH3 = DH(EK_A,    SPK_B)
 TR  = enc(IK_sig_A) || enc(IK_dh_A) || enc(IK_sig_B) || enc(IK_dh_B)
    || spk_id || enc(SPK_B) || pqspk_id || enc(PQSPK_B) || enc(EK_A) || ct
 TH  = SHA-512(TR)
-SK  = HKDF(0xFF*32 || DH1 || DH2 || DH3 || ss_pq, info = "proto-v1" || TH)
+SK  = HKDF(0xFF*32 || DH1 || DH2 || DH3 || ss_pq, info = "secure-com/x3dh/v1" || TH)   (§1)
 AD  = TH
 ```
 (`enc(IK_sig_X)` = Ed25519 key then ML-DSA-65 key, both with `enc()`.)
@@ -68,12 +83,12 @@ Note: without one-time prekeys, an initial message can be replayed to the same p
 ## 4. Ratchet (Signal Double Ratchet + KEM step)
 State: `RK, DHs, DHr, KEMs(dk,ek), EKr, CKs, CKr, Ns, Nr, PN, MKSKIPPED`.
 
-**Symmetric ratchet (inside a chain):** `MK = KDF(CK, 0x01)`, `CK' = KDF(CK, 0x02)`. Old `CK` and used `MK` are erased → forward secrecy.
+**Symmetric ratchet (inside a chain):** `(MK, CK') = KDF_CK(CK)` (§1). Old `CK` and used `MK` are erased → forward secrecy.
 
 **Hybrid ratchet step (each time a party starts a new sending chain):**
 1. Generate a new X25519 pair and a new ML-KEM-768 pair `(dk, ek)`.
 2. `dh_out = DH(new_dh_priv, peer_dh_pub)`.
-3. If peer's latest `ek` is known: `(ct, ss) = Encaps(peer_ek)`; else `ss = 0`. The "else"
+3. If peer's latest `ek` is known: `(ct, ss) = Encaps(peer_ek)`; else `ss = Z(32)`. The "else"
    branch happens exactly once per session: the initiator's first sending chain (§3), whose
    post-quantum secret already comes from `ss_pq` of the handshake.
 
