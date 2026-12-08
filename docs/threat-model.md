@@ -107,10 +107,44 @@ weaknesses, tests and fuzzing performed.
 
 | Component | Status |
 |---|---|
-| Wire format parser (§5) | not implemented |
+| Wire format parser + padding (§5) | done, see 6.1 |
+| Key derivations (§1) | done, see 6.2 |
+| Primitives and keys (§1, §2, §6) | done, see 6.3 |
 | Handshake (§3) | not implemented |
 | Double Ratchet + KEM step (§4) | not implemented |
 | Safety number (§2) | not implemented |
 | Sealed box (§7) | not implemented |
 | Groups (§8) | not implemented |
 | Relay (§6) | not implemented |
+
+### 6.1 Wire format parser and padding (`wire`, `padding`)
+- **Protects against:** crashes or memory exhaustion from malicious messages (A1, A2); format
+  ambiguity (one message, one encoding); KEM downgrade by relabelling (the PREKEY/NORMAL types
+  make a NORMAL message without `ct` unrepresentable).
+- **Assumes:** nothing secret; parsing runs before any key is touched.
+- **Weaknesses:** the fixed 64 KiB limit is checked before allocation, but each parsed message
+  still copies its ciphertext once. Padding hides length only to 256 B.
+- **Tests:** hand-built known bytes, independent seed generator, every rejection rule, property
+  tests (no panic on arbitrary or mutated input, canonical encoding), libFuzzer in CI (2 min per
+  push, Linux only).
+
+### 6.2 Key derivations (`kdf`)
+- **Protects:** domain separation of every derived key (distinct labels, fixed-size `info`).
+- **Assumes:** HKDF-SHA-512 / HMAC-SHA-512 are PRFs (RustCrypto implementations).
+- **Weaknesses:** none known; outputs zeroized, inputs fed incrementally.
+- **Tests:** RFC 4231 HMAC-SHA-512 vectors; RFC 5869 reference HKDF checked against TC1 and
+  used to verify each spec formula; input sensitivity; frozen regression vectors.
+
+### 6.3 Primitives and keys (`primitives`, `keys`)
+- **Protects against:** substituted prekeys or identity DH key (A2: hybrid signatures, both must
+  verify); cross-context signature reuse (prefix-free labels); PQXDH key confusion (typed
+  encodings, swapped-signature test); invalid ML-KEM keys (FIPS 203 check); low-order X25519
+  keys; Ed25519 malleability (strict verification).
+- **Assumes:** libcrux ML-KEM/ML-DSA and dalek X25519/Ed25519 are correct; the OS CSPRNG is sound.
+- **Weaknesses:** some secrets are passed by value to the libraries, so temporary stack copies
+  may survive (best effort only); libcrux is pre-1.0; ML-DSA has fewer formal guarantees than
+  ML-KEM in libcrux; no protection once the device is compromised (spec non-goal).
+- **Tests:** RFC 7748 and RFC 8032 vectors; differential tests against RustCrypto `ml-kem` and
+  `ml-dsa` (byte-identical outputs from the same seeds); rejection of every tampered bundle
+  field, of swapped prekey signatures, of a correctly signed but invalid ML-KEM key, of each
+  half of a hybrid signature; frozen fingerprint regression vector.

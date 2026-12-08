@@ -6,6 +6,7 @@
 pub mod encoding;
 pub mod error;
 pub mod kdf;
+pub mod keys;
 pub mod padding;
 pub mod primitives;
 pub mod wire;
