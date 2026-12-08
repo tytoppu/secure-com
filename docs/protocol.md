@@ -54,7 +54,13 @@ ambiguous. `Z(n)` = n zero bytes.
   21 days, then erased. Why 21 = 7 + 14: a sender may fetch the bundle just before rotation and
   its PREKEY message may then wait up to the relay TTL (14 days, §6); 7 days of margin cover
   a bundle cached by the sender. Senders refetch a bundle older than 7 days.
-- Fingerprint = SHA-512(canonical encoding of `IK_sig` and `IK_dh` public keys), shown as a safety number / QR code and compared in person.
+- Fingerprint `FP = SHA-512("secure-com/fp/v1" || enc(IK_sig.ed25519) || enc(IK_sig.mldsa65) || enc(IK_dh))`.
+- Safety number of a pair (identical on both phones):
+  `S = SHA-512("secure-com/safety/v1" || min(FP_A, FP_B) || max(FP_A, FP_B))`, with min/max
+  in lexicographic byte order, so both sides compute the same value without knowing who is
+  "first". Displayed as 60 digits: 12 groups, group `i` = `u40(S[5i..5i+5]) mod 100000`
+  (≈ 199 bits). QR code = `0x01 (version) || S` (65 bytes); the scanner recomputes `S` from
+  the keys it holds and compares in constant time. Compared in person.
 - Prekey identifiers: `spk_id`, `pqspk_id` (u32, chosen by the owner, never reused).
 
 **Public key encoding `enc()`.** Every public key is encoded as `type(1) || raw bytes`, with
@@ -219,6 +225,5 @@ messages whose `group_id` is unknown, whose sender is not a member of that epoch
 
 ## 9. Open questions
 - Formal verification (Tamarin / ProVerif)
-- Exact QR content (fingerprint only, keys fetched from relay and checked against it)
 - Header encryption (D3, later)
 - Sparse PQ ratchet (D2, possible future upgrade)
