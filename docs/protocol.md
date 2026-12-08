@@ -57,12 +57,22 @@ State: `RK, DHs, DHr, KEMs(dk,ek), EKr, CKs, CKr, Ns, Nr, PN, MKSKIPPED`.
 
 **On receiving a new DH pub:** `dh_out = DH(own_dh_priv, header.dh)`; `ss = Decaps(matching dk, header.ct)`; `(RK, CKr) = KDF_RK(RK, dh_out || ss)`; store `header.ek` as `EKr`.
 
-Cost: ~2.3 KB (ek 1184 B + ct 1088 B) per change of direction. Acceptable for text.
+**Chain header consistency.** Every message of a sending chain carries the *same* triple
+`(dh, ek, ct)` produced by the step that opened the chain, so that any message of the chain can
+open it if earlier ones are lost or reordered.
+- The receiver decapsulates `ct` only once, on the first message it sees for a new `dh`, and
+  stores `(dh, ek, ct)` with the receiving chain (and with any chain kept for skipped keys).
+- A later message with the same `dh` but a different `ek` or `ct` is rejected before any
+  decryption.
+- `dk` is generated together with the X25519 pair of the same step and erased with it.
+
+Cost: ~2.3 KB (ek 1184 B + ct 1088 B) in **every message**, not only at a change of direction.
+Accepted for a text messenger with ~10 users; a sparse PQ ratchet (D2) would remove it.
 Skipped keys: `MAX_SKIP = 1000`, expire after 14 days.
 
 ## 5. Message format
 `version(1) | header | ciphertext`
-Header: `dh_pub(32) | [ek(1184)] | [ct(1088)] | pn | n`.
+Header: `dh_pub(32) | ek(1184) | [ct(1088)] | pn | n` (`ek` and `ct` identical for the whole chain, §4).
 Plaintext padded to multiples of 256 B. AEAD associated data = `AD || header`.
 
 ## 6. Relay server
