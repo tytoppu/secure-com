@@ -7,6 +7,7 @@ Rule: no custom primitives. We only design and implement the *protocol* on top o
 - D1: No one-time prekeys (OPK / PQOPK). Handshake relies on signed prekeys only.
 - D2: Post-quantum ratchet = one ML-KEM step per change of direction (no sparse ratchet in v1).
 - D3: Header encryption is deferred to a later version; ratchet public keys are visible to the relay in v1 (known metadata leak).
+- D4: Groups = admin-signed member list + pairwise fan-out over existing 1:1 sessions (§8). No group key, no MLS in v1.
 
 ## 0. Goals / non-goals
 **Goals:** end-to-end encryption, forward secrecy, post-compromise security (classical AND post-quantum), resistance to harvest-now-decrypt-later, mutual authentication, offline delivery through an untrusted relay.
@@ -73,8 +74,41 @@ Plaintext padded to multiples of 256 B. AEAD associated data = `AD || header`.
 - Ratchet state: encrypted by an Android Keystore key (StrongBox if available), so reception works while locked.
 - Per conversation: local hybrid keypair; received plaintext is re-encrypted to its public key and cleared from memory. Private key wrapped with Argon2id(password) combined with a Keystore key.
 
-## 8. Open questions
-- Groups: pairwise fan-out (default)
+## 8. Groups
+Groups reuse the 1:1 sessions of §3–4: there is no group key. The relay only sees N ordinary
+1:1 envelopes and does not know a group exists.
+
+**Membership list** (`GroupState`), canonically encoded:
+```
+group_id(32, random) | epoch(u64) | admins[] | members[] (each = fingerprint of §2)
+sig = Ed25519 + ML-DSA-65 signature by one admin's IK_sig over
+      "group-state-v1" || canonical(GroupState)      (both must verify)
+```
+- Created by its first admin with `epoch = 0`. Any change (add/remove member, add/remove
+  admin) produces a new `GroupState` with `epoch + 1`, signed by an admin listed in the
+  *previous* state.
+- Distributed only inside 1:1 ratchet messages, never in clear to the relay.
+- A receiver accepts a new state only if: signature valid, signer is an admin of the state it
+  currently holds, and `epoch` is exactly `current + 1`. Older or equal epochs are rejected
+  (prevents rollback, e.g. re-adding a removed member).
+- On first invitation, a member trusts the state it receives (same trust as a 1:1 first contact);
+  fingerprints in the list are compared with verified contacts when they exist.
+
+**Sending:** the plaintext payload is `group_id | epoch | H(GroupState) | body`, then encrypted
+individually to each current member through its 1:1 session (pairwise fan-out). Receivers drop
+messages whose `group_id` is unknown, whose sender is not a member of that epoch, or whose
+`H(GroupState)` differs from theirs (divergent views are surfaced to the user).
+
+**Properties and limits:**
+- Sender authentication comes from the 1:1 session: a member cannot forge another member's message.
+- No transcript consistency: a malicious member can send different contents to different members.
+- A malicious admin can sign two different states with the same epoch (equivocation). Detected
+  when members compare `H(GroupState)`, not prevented.
+- A removed member keeps everything received before removal; it stops receiving because nobody
+  encrypts to it any more (relies on honest clients).
+- Cost is linear in group size; fine for ~10 users.
+
+## 9. Open questions
 - Formal verification (Tamarin / ProVerif)
 - Exact QR content (fingerprint only, keys fetched from relay and checked against it)
 - Header encryption (D3, later)
