@@ -29,6 +29,14 @@ Rule: no custom primitives. We only design and implement the *protocol* on top o
 - `SPK`: X25519 signed prekey (rotated every 7–30 days)
 - `PQSPK`: ML-KEM-768 signed last-resort prekey (same rotation)
 - Fingerprint = SHA-512(canonical encoding of `IK_sig` and `IK_dh` public keys), shown as a safety number / QR code and compared in person.
+- Prekey identifiers: `spk_id`, `pqspk_id` (u32, chosen by the owner, never reused).
+
+**Public key encoding `enc()`.** Every public key is encoded as `type(1) || raw bytes`, with
+pairwise disjoint types: `0x01` X25519, `0x02` ML-KEM-768 `ek`, `0x03` Ed25519, `0x04` ML-DSA-65.
+A key whose type byte or length does not match where it is used is rejected. This is the
+"pairwise disjoint encodings" requirement of PQXDH rev. 2 (Bhargavan et al., USENIX Sec. 2024,
+§4.1.1): without it, swapping the SPK and PQSPK signatures makes Alice use a DH key as a KEM
+key and vice versa, which voids the security proofs.
 
 ## 3. Initial handshake (PQXDH-style, no one-time prekeys)
 Alice fetches Bob's bundle (verifies all signatures, checks fingerprint against the one verified in person), then:
@@ -37,9 +45,23 @@ DH1 = DH(IK_dh_A, SPK_B)
 DH2 = DH(EK_A,    IK_dh_B)
 DH3 = DH(EK_A,    SPK_B)
 (ct, ss_pq) = Encaps(PQSPK_B)
-SK  = HKDF(0xFF*32 || DH1 || DH2 || DH3 || ss_pq, info = "proto-v1")
-AD  = enc(IK_A) || enc(IK_B)
+TR  = enc(IK_sig_A) || enc(IK_dh_A) || enc(IK_sig_B) || enc(IK_dh_B)
+   || spk_id || enc(SPK_B) || pqspk_id || enc(PQSPK_B) || enc(EK_A) || ct
+TH  = SHA-512(TR)
+SK  = HKDF(0xFF*32 || DH1 || DH2 || DH3 || ss_pq, info = "proto-v1" || TH)
+AD  = TH
 ```
+(`enc(IK_sig_X)` = Ed25519 key then ML-DSA-65 key, both with `enc()`.)
+
+**Why bind the transcript.** PQXDH rev. 1 was vulnerable to a *KEM re-encapsulation attack*
+(Bhargavan et al., §4.1.2): IND-CCA alone does not prevent an attacker who knows one key pair from
+producing, for another public key, a ciphertext that decapsulates to the same secret; the two
+parties then disagree on which PQSPK was used. Their fix (rev. 2) is to put the PQSPK in the AD,
+and they recommend for a rev. 3 to put *all* public keys in the KDF input "to avoid relying on"
+an extra KEM binding property (§5.2, §6.1: KEM public key and ciphertext "should be mutually
+authenticated"). We do both. We cannot rely on ML-KEM itself: Schmieg (ePrint 2024/523) shows
+ML-KEM is neither MAL-BIND-K-PK nor MAL-BIND-K-CT. Prekey identifiers are included too, so both
+sides agree on exactly which prekeys were consumed.
 `SK` becomes the initial root key `RK`. Bob uses `SPK_B` as his first ratchet key.
 Note: without one-time prekeys, an initial message can be replayed to the same prekey until it rotates; the receiver must reject duplicate handshake messages (track seen `EK_A` per prekey epoch).
 
@@ -61,10 +83,13 @@ rejected. Without this rule, an attacker holding a stolen ratchet state could se
 `ct`, skip the KEM and cancel post-quantum post-compromise security.
 Initial state: the initiator has no `EKr` and sends its first `ek` in its PREKEY messages; the
 responder therefore always has an `EKr` when it performs its first step.
-4. `(RK, CKs) = KDF_RK(RK, dh_out || ss)`.
+4. `(RK, CKs) = KDF_RK(RK, dh_out || ss, HH)` with
+   `HH = SHA-512(enc(new_dh_pub) || enc(peer_dh_pub) || enc(new_ek) || enc(peer_ek) || ct)`
+   (`peer_ek` and `ct` are empty when absent, §4 step 3). Same reason as §3: every public key
+   and the KEM ciphertext of the step enter the KDF, so both sides agree on them.
 5. Header carries: new DH pub, new `ek`, `ct`.
 
-**On receiving a new DH pub:** `dh_out = DH(own_dh_priv, header.dh)`; `ss = Decaps(matching dk, header.ct)`; `(RK, CKr) = KDF_RK(RK, dh_out || ss)`; store `header.ek` as `EKr`.
+**On receiving a new DH pub:** `dh_out = DH(own_dh_priv, header.dh)`; `ss = Decaps(matching dk, header.ct)`; `(RK, CKr) = KDF_RK(RK, dh_out || ss, HH)` (same `HH`, keys seen from the sender's side); store `header.ek` as `EKr`.
 
 **Chain header consistency.** Every message of a sending chain carries the *same* triple
 `(dh, ek, ct)` produced by the step that opened the chain, so that any message of the chain can
