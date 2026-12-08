@@ -31,8 +31,8 @@ fuzzing du parseur, et une section dans docs/threat-model.md.
 - Client : Android uniquement. Kotlin pour l'UI, cœur crypto en Rust via UniFFI.
   Pas de P2P. Appels hors périmètre.
 - Connexion client↔serveur : WebSocket sur TLS 1.3 ; file d'attente côté serveur pour les
-  destinataires hors ligne ; notifications sans dépendre de Google si possible (UnifiedPush
-  ou connexion persistante).
+  destinataires hors ligne ; notifications sans Google : service Android WebSocket
+  persistant d'abord, UnifiedPush ensuite.
 
 ## Menaces visées
 Réseau, serveur compromis, adversaire quantique futur ("harvest now, decrypt later"),
@@ -48,8 +48,17 @@ vol du téléphone. docs/threat-model.md documente ce qui est couvert et ce qui 
   - format de message versionné ;
   - gestion des prekeys ;
   - vérification des contacts par code/QR.
-- Groupes : chiffrement individuel par membre (fan-out).
-- Stockage local chiffré (SQLCipher + Android Keystore). Aucun secret en clair sur le serveur.
+- Groupes : liste de membres signée par un admin, envoi individuel par membre (fan-out),
+  voir docs/protocol.md §8.
+- `KDF_RK` prend `dh_out || ss` dès la première implémentation (ss = 32 octets à zéro tant
+  que le KEM n'est pas branché), pour ne jamais changer le format de dérivation ensuite.
+- Stockage local chiffré + Android Keystore (SQLCipher ou KV chiffré : choix reporté à (e)).
+  Aucun secret en clair sur le serveur.
+
+## Relais
+- Stockage derrière un trait `Storage` ; implémentation redb (pas SQLite).
+- Inscription par code d'invitation à usage unique.
+- Authentification du client par signature d'un défi (nonce) émis par le serveur.
 
 ## Stockage local et verrouillage (Android)
 - Mot de passe PAR conversation : clé = Argon2id(mot de passe) combinée à une clé du
@@ -68,6 +77,7 @@ vol du téléphone. docs/threat-model.md documente ce qui est couvert et ce qui 
    (b) lib crypto (`protocol`) + tests ;
    (c) serveur relais ;
    (d) client en ligne de commande pour valider de bout en bout ;
-   (e) client mobile Android.
+   (e) client mobile Android ;
+   (f) revue de sécurité (relecture spec vs code, threat model, dépendances, fuzzing long).
 3. Tests : vecteurs de test connus, tests de propriété (aller-retour, messages perdus,
    désordonnés, rejoués), fuzzing du parseur de messages.
