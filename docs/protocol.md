@@ -1,4 +1,4 @@
-# Protocol specification — v0.2 (DRAFT, unaudited)
+# Protocol specification — v0.3 (DRAFT, unaudited)
 
 Private Android messenger, ~10 users, untrusted store-and-forward relay.
 Rule: no custom primitives. We only design and implement the *protocol* on top of audited primitives.
@@ -8,6 +8,14 @@ Rule: no custom primitives. We only design and implement the *protocol* on top o
 - D2: Post-quantum ratchet = one ML-KEM step per change of direction (no sparse ratchet in v1).
 - D3: Header encryption is deferred to a later version; ratchet public keys are visible to the relay in v1 (known metadata leak).
 - D4: Groups = admin-signed member list + pairwise fan-out over existing 1:1 sessions (§8). No group key, no MLS in v1.
+- D5: No transcript signature by the initiator: deniability over post-quantum initiator authentication (§0).
+
+## Changes v0.2 → v0.3
+Groups (§8); `(dh, ek, ct)` repeated per chain and checked (§4); no KEM downgrade (§4);
+transcript, prekey ids and step keys bound into KDF/AD, disjoint key encodings (§2–4);
+byte-exact wire format (§5); normative KDFs (§1); precise authentication claim (§0);
+aligned lifetimes (§2, §4, §6); signature domain separation and relay challenge (§6);
+safety number and QR (§2); X-Wing sealed box (§7).
 
 ## 0. Goals / non-goals
 **Goals:** end-to-end encryption, forward secrecy, post-compromise security (classical AND post-quantum), resistance to harvest-now-decrypt-later, mutual authentication against classical adversaries, deniability of the handshake, offline delivery through an untrusted relay.
@@ -186,7 +194,7 @@ distinct label: `"secure-com/ik-dh/v1"` (`IK_dh`), `"secure-com/spk/v1"` (`spk_i
 `"secure-com/group-state/v1"` (§8). A signature valid in one context is never valid in another.
 - No content logs; minimal metadata.
 
-## 7. Local storage (summary, detailed in v0.3)
+## 7. Local storage (summary; Argon2id parameters and on-disk format in a later version)
 - Ratchet state: encrypted by an Android Keystore key (StrongBox if available), so reception works while locked.
 - Per conversation: local hybrid keypair; received plaintext is re-encrypted to its public key and cleared from memory. Private key wrapped with Argon2id(password) combined with a Keystore key.
 
