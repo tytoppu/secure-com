@@ -51,7 +51,16 @@ State: `RK, DHs, DHr, KEMs(dk,ek), EKr, CKs, CKr, Ns, Nr, PN, MKSKIPPED`.
 **Hybrid ratchet step (each time a party starts a new sending chain):**
 1. Generate a new X25519 pair and a new ML-KEM-768 pair `(dk, ek)`.
 2. `dh_out = DH(new_dh_priv, peer_dh_pub)`.
-3. If peer's latest `ek` is known: `(ct, ss) = Encaps(peer_ek)`; else `ss = 0`.
+3. If peer's latest `ek` is known: `(ct, ss) = Encaps(peer_ek)`; else `ss = 0`. The "else"
+   branch happens exactly once per session: the initiator's first sending chain (§3), whose
+   post-quantum secret already comes from `ss_pq` of the handshake.
+
+**No KEM downgrade.** `ct` MUST be absent from messages of the initiator's first chain
+(PREKEY messages, §5) and MUST be present in every other message. Any other combination is
+rejected. Without this rule, an attacker holding a stolen ratchet state could send a step without
+`ct`, skip the KEM and cancel post-quantum post-compromise security.
+Initial state: the initiator has no `EKr` and sends its first `ek` in its PREKEY messages; the
+responder therefore always has an `EKr` when it performs its first step.
 4. `(RK, CKs) = KDF_RK(RK, dh_out || ss)`.
 5. Header carries: new DH pub, new `ek`, `ct`.
 
