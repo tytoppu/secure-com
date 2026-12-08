@@ -10,7 +10,14 @@ Rule: no custom primitives. We only design and implement the *protocol* on top o
 - D4: Groups = admin-signed member list + pairwise fan-out over existing 1:1 sessions (§8). No group key, no MLS in v1.
 
 ## 0. Goals / non-goals
-**Goals:** end-to-end encryption, forward secrecy, post-compromise security (classical AND post-quantum), resistance to harvest-now-decrypt-later, mutual authentication, offline delivery through an untrusted relay.
+**Goals:** end-to-end encryption, forward secrecy, post-compromise security (classical AND post-quantum), resistance to harvest-now-decrypt-later, mutual authentication against classical adversaries, deniability of the handshake, offline delivery through an untrusted relay.
+
+**Authentication, precisely.** The responder's prekeys are signed with Ed25519 *and* ML-DSA-65,
+so a quantum adversary cannot substitute them: only the real responder can decapsulate `ss_pq`.
+The initiator is authenticated only implicitly, through `DH1` (X25519): an *active* adversary
+able to compute discrete logarithms could impersonate the initiator. This is deliberate: signing
+the transcript would fix it but would also make the handshake non-deniable. Same limit as
+Signal's PQXDH; see docs/threat-model.md.
 **Non-goals:** full metadata hiding, anonymity, calls, multi-device, protection against a compromised *unlocked* device.
 
 ## 1. Primitives
