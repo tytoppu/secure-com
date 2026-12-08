@@ -48,8 +48,12 @@ ambiguous. `Z(n)` = n zero bytes.
 ## 2. Keys (per device)
 - `IK_sig`: Ed25519 + ML-DSA-65 identity signing keys
 - `IK_dh`: X25519 identity DH key, signed by `IK_sig`
-- `SPK`: X25519 signed prekey (rotated every 7–30 days)
-- `PQSPK`: ML-KEM-768 signed last-resort prekey (same rotation)
+- `SPK`: X25519 signed prekey, rotated every 7 days
+- `PQSPK`: ML-KEM-768 signed last-resort prekey, rotated with `SPK`
+- After rotation, the old `SPK`/`PQSPK` private keys (and the seen-`EK_A` set of §3) are kept
+  21 days, then erased. Why 21 = 7 + 14: a sender may fetch the bundle just before rotation and
+  its PREKEY message may then wait up to the relay TTL (14 days, §6); 7 days of margin cover
+  a bundle cached by the sender. Senders refetch a bundle older than 7 days.
 - Fingerprint = SHA-512(canonical encoding of `IK_sig` and `IK_dh` public keys), shown as a safety number / QR code and compared in person.
 - Prekey identifiers: `spk_id`, `pqspk_id` (u32, chosen by the owner, never reused).
 
@@ -124,7 +128,9 @@ open it if earlier ones are lost or reordered.
 
 Cost: ~2.3 KB (ek 1184 B + ct 1088 B) in **every message**, not only at a change of direction.
 Accepted for a text messenger with ~10 users; a sparse PQ ratchet (D2) would remove it.
-Skipped keys: `MAX_SKIP = 1000`, expire after 14 days.
+Skipped keys: `MAX_SKIP = 1000`, erased 14 days after being stored. This must stay ≥ the relay
+TTL (§6): a skipped key is created when a *later* message arrives, so the missing message was
+already sent and can wait at most one TTL more.
 
 ## 5. Message format
 All integers are unsigned big-endian. All fields have a fixed size except the final AEAD
@@ -154,7 +160,7 @@ aead_ct          = XChaCha20-Poly1305 output, everything up to the end (>= 256 +
   rejected (§3); NORMAL replays fail because the message key was erased after first use.
 
 ## 6. Relay server
-- Stores sealed envelopes per recipient device ID; delivered over WebSocket + TLS 1.3; deleted after ack; TTL 30 days.
+- Stores sealed envelopes per recipient device ID; delivered over WebSocket + TLS 1.3; deleted after ack; TTL 14 days (§2 and §4 lifetimes depend on it).
 - Prekey bundle endpoints. Device authentication by signed challenge (no passwords on the server).
 - No content logs; minimal metadata.
 
