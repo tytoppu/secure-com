@@ -7,6 +7,7 @@ pub mod encoding;
 pub mod error;
 pub mod kdf;
 pub mod padding;
+pub mod primitives;
 pub mod wire;
 
 pub use error::Error;

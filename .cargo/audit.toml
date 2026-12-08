@@ -1,0 +1,5 @@
+# Every ignored advisory is justified in docs/dependencies.md ("Avis ignorés").
+[advisories]
+ignore = [
+    "RUSTSEC-2026-0173", # proc-macro-error2 unmaintained: compile-time only, via hax-lib-macros (libcrux)
+]

@@ -19,7 +19,8 @@ module cite la section de la spec qu'il implémente.
 ## Outillage
 - [x] Workspace Cargo, toolchain figée, `Cargo.lock` commité
 - [x] CI : fmt, clippy `-D warnings`, tests, cargo-audit, cargo-deny, fuzzing court du parseur (2 min, Linux ; non lancé en local sous Windows)
-- [ ] Dépendances PQ (ML-KEM, ML-DSA, X-Wing) : choisir et justifier avant `keys`
+- [x] Dépendances ML-KEM, ML-DSA, X25519, Ed25519 choisies et justifiées (docs/dependencies.md) ; X-Wing à choisir avant `sealed`
+- [x] Module `primitives` : enveloppes des bibliothèques appliquant les règles §1 (vecteurs RFC 7748 / RFC 8032, tests différentiels ML-KEM et ML-DSA contre RustCrypto)
 
 ## Si la spec change
 | Section modifiée | Revoir |

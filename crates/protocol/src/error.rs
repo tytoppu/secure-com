@@ -21,6 +21,14 @@ pub enum Error {
     BadCiphertextLength,
     /// Decrypted plaintext has invalid ISO/IEC 7816-4 padding.
     BadPadding,
+    /// A public key is invalid (low-order X25519, malformed Ed25519, failed ML-KEM check).
+    InvalidKey,
+    /// A signature does not verify.
+    BadSignature,
+    /// Signing failed (ML-DSA rejection loop exhausted; retry with fresh randomness).
+    Signing,
+    /// The OS random number generator failed.
+    Randomness,
 }
 
 impl fmt::Display for Error {
@@ -33,6 +41,10 @@ impl fmt::Display for Error {
             Error::WrongKeyType => "wrong public key type",
             Error::BadCiphertextLength => "invalid ciphertext length",
             Error::BadPadding => "invalid padding",
+            Error::InvalidKey => "invalid public key",
+            Error::BadSignature => "invalid signature",
+            Error::Signing => "signing failed",
+            Error::Randomness => "random number generator failure",
         })
     }
 }
