@@ -5,5 +5,6 @@
 
 pub mod encoding;
 pub mod error;
+pub mod wire;
 
 pub use error::Error;
