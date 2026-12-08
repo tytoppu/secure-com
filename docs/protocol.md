@@ -29,6 +29,7 @@ Signal's PQXDH; see docs/threat-model.md.
 | AEAD | XChaCha20-Poly1305 (key + nonce derived from the message key via HKDF) |
 | KDF | HKDF-SHA-512 (RFC 5869), HMAC-SHA-512 for the chain KDF |
 | Hash | SHA-512 |
+| Hybrid KEM (local sealed box only, §7) | X-Wing (X25519 + ML-KEM-768), draft-11 |
 | Password KDF | Argon2id |
 
 ### Key derivations (normative)
@@ -188,6 +189,22 @@ distinct label: `"secure-com/ik-dh/v1"` (`IK_dh`), `"secure-com/spk/v1"` (`spk_i
 ## 7. Local storage (summary, detailed in v0.3)
 - Ratchet state: encrypted by an Android Keystore key (StrongBox if available), so reception works while locked.
 - Per conversation: local hybrid keypair; received plaintext is re-encrypted to its public key and cleared from memory. Private key wrapped with Argon2id(password) combined with a Keystore key.
+
+**Sealed box (re-encryption to the conversation key).** The conversation keypair is an
+**X-Wing** keypair (X25519 + ML-KEM-768, draft-connolly-cfrg-xwing-kem-11: 32-byte private
+seed, 1216-byte public key). We do not write our own hybrid combiner: X-Wing's is specified,
+analysed, and binding (MAL-BIND-K-PK / K-CT per §6.1 of the draft), unlike plain ML-KEM.
+```
+Seal(pk, conv_id, msg_id, plaintext):
+  (ct_kem, ss) = XWing.Encaps(pk)                                   # ct_kem: 1120 B
+  key || nonce = HKDF(salt = Z(64), ikm = ss, info = "secure-com/seal/v1", L = 56)
+  box          = ct_kem || XChaCha20-Poly1305(key, nonce, padded(plaintext),
+                           ad = "secure-com/seal/v1" || conv_id(32) || msg_id(16) || ct_kem)
+Open(sk, conv_id, msg_id, box): split, XWing.Decaps, same derivation, AEAD decrypt.
+```
+A fresh encapsulation per box means each key/nonce is used once. `conv_id`/`msg_id` in the AD
+prevent moving a box to another conversation or message slot. Caveat: X-Wing is still an
+Internet-Draft; we pin draft-11 and its test vectors, and must follow changes before an RFC.
 
 ## 8. Groups
 Groups reuse the 1:1 sessions of §3–4: there is no group key. The relay only sees N ordinary
