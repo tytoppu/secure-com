@@ -1,4 +1,4 @@
-# Protocol specification — v0.3 (DRAFT, unaudited)
+# Protocol specification — v0.3.1 (DRAFT, unaudited)
 
 Private Android messenger, ~10 users, untrusted store-and-forward relay.
 Rule: no custom primitives. We only design and implement the *protocol* on top of audited primitives.
@@ -9,6 +9,10 @@ Rule: no custom primitives. We only design and implement the *protocol* on top o
 - D3: Header encryption is deferred to a later version; ratchet public keys are visible to the relay in v1 (known metadata leak).
 - D4: Groups = admin-signed member list + pairwise fan-out over existing 1:1 sessions (§8). No group key, no MLS in v1.
 - D5: No transcript signature by the initiator: deniability over post-quantum initiator authentication (§0).
+
+## Changes v0.3 → v0.3.1
+Primitive usage rules (§1): non-contributory X25519 rejected, strict Ed25519, hedged ML-DSA,
+ML-KEM `ek` check, seed storage, injectable randomness for tests.
 
 ## Changes v0.2 → v0.3
 Groups (§8); `(dh, ek, ct)` repeated per chain and checked (§4); no KEM downgrade (§4);
@@ -53,6 +57,20 @@ ambiguous. `Z(n)` = n zero bytes.
 - `ss` absent (§4 step 3) = `Z(32)`, so `ikm` always has length 64 and the formula never changes
   when the KEM is plugged in.
 - Each `MK` encrypts exactly one message, so a nonce derived from it is never reused.
+
+### Primitive usage rules (normative)
+- **X25519**: a DH output equal to the identity (all zeros, low-order peer key) is rejected.
+  Otherwise a malicious peer could force a known shared secret.
+- **Ed25519**: verification uses strict mode (RFC 8032 checks, no small-order keys, canonical
+  `S`), so a signature has exactly one valid encoding.
+- **ML-DSA-65**: hedged signing (FIPS 204, 32 fresh random bytes), empty FIPS 204 context;
+  domain separation comes from our labels (§6).
+- **ML-KEM-768**: every received `ek` (prekey bundle, ratchet header) passes the FIPS 203
+  §7.2 encapsulation key check (modulus check) before use; a failing key is rejected.
+- **Private keys are stored as seeds** (Ed25519 32 B, ML-DSA-65 ξ 32 B, ML-KEM-768 `d || z`
+  64 B, X25519 32 B) in zeroizing memory; expanded keys are recomputed when needed and erased.
+- **Randomness** comes from the OS CSPRNG. Every function that consumes randomness also has a
+  variant taking it explicitly, used only by tests and test vectors.
 
 ## 2. Keys (per device)
 - `IK_sig`: Ed25519 + ML-DSA-65 identity signing keys
