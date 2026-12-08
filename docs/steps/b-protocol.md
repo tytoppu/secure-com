@@ -17,8 +17,8 @@ module cite la section de la spec qu'il implémente.
 | `group` (GroupState) | §8 | epoch, rollback, signataire non admin | à faire |
 
 ## Outillage
-- [ ] Workspace Cargo, toolchain figée, `Cargo.lock` commité
-- [ ] CI : fmt, clippy `-D warnings`, tests, cargo-audit, cargo-deny, fuzzing court du parseur
+- [x] Workspace Cargo, toolchain figée, `Cargo.lock` commité
+- [x] CI : fmt, clippy `-D warnings`, tests, cargo-audit, cargo-deny, fuzzing court du parseur (2 min, Linux ; non lancé en local sous Windows)
 - [ ] Dépendances PQ (ML-KEM, ML-DSA, X-Wing) : choisir et justifier avant `keys`
 
 ## Si la spec change

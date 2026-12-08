@@ -31,3 +31,18 @@ jobs:
           tool: cargo-audit,cargo-deny
       - run: cargo audit --deny warnings
       - run: cargo deny check
+
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install nightly --profile minimal
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      # Short run on every push; long campaigns are part of step (f).
+      - run: >
+          mkdir -p fuzz/corpus/wire_parse &&
+          cargo +nightly fuzz run wire_parse
+          fuzz/corpus/wire_parse fuzz/seeds/wire_parse
+          -- -max_total_time=120 -max_len=8192
