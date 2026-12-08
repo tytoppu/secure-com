@@ -161,7 +161,22 @@ aead_ct          = XChaCha20-Poly1305 output, everything up to the end (>= 256 +
 
 ## 6. Relay server
 - Stores sealed envelopes per recipient device ID; delivered over WebSocket + TLS 1.3; deleted after ack; TTL 14 days (§2 and §4 lifetimes depend on it).
-- Prekey bundle endpoints. Device authentication by signed challenge (no passwords on the server).
+- Prekey bundle endpoints. Device authentication by signed challenge (no passwords on the server):
+  1. the relay sends `nonce` (32 random bytes, single use, valid 60 s);
+  2. the client signs with `IK_sig` (Ed25519 + ML-DSA-65, both verified)
+     `"secure-com/relay-auth/v1" || SHA-512(server_name) || device_id(32) || nonce`,
+     where `server_name` is the host name the client *expects* (from its config, not from the
+     server);
+  3. the relay checks both signatures against the registered identity, then burns the nonce.
+
+  Why the label and the server name: the same `IK_sig` also signs prekeys and group states;
+  without a label a malicious relay could make the client sign bytes that are meaningful
+  elsewhere, and without the expected name a fake relay could forward a real relay's challenge.
+
+**Signature contexts.** Every signature made with `IK_sig` covers `label || data` with a
+distinct label: `"secure-com/ik-dh/v1"` (`IK_dh`), `"secure-com/spk/v1"` (`spk_id || enc(SPK)`),
+`"secure-com/pqspk/v1"` (`pqspk_id || enc(PQSPK)`), `"secure-com/relay-auth/v1"` (above),
+`"secure-com/group-state/v1"` (§8). A signature valid in one context is never valid in another.
 - No content logs; minimal metadata.
 
 ## 7. Local storage (summary, detailed in v0.3)
@@ -176,7 +191,7 @@ Groups reuse the 1:1 sessions of §3–4: there is no group key. The relay only 
 ```
 group_id(32, random) | epoch(u64) | admins[] | members[] (each = fingerprint of §2)
 sig = Ed25519 + ML-DSA-65 signature by one admin's IK_sig over
-      "group-state-v1" || canonical(GroupState)      (both must verify)
+      "secure-com/group-state/v1" || canonical(GroupState)      (both must verify)
 ```
 - Created by its first admin with `epoch = 0`. Any change (add/remove member, add/remove
   admin) produces a new `GroupState` with `epoch + 1`, signed by an admin listed in the
