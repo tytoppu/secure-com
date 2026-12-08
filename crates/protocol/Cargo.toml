@@ -1,0 +1,14 @@
+[package]
+name = "protocol"
+version = "0.1.0"
+description = "secure-com protocol: wire format, hybrid PQ handshake and ratchet (spec: docs/protocol.md)"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[dev-dependencies]
